@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>學生記帳本</title>
+<style>
+:root{--bg:#eef2f6;--panel:#fff;--ink:#1b2733;--mute:#64748b;--line:#d8e0e8;--in:#0e8f6e;--out:#d6455d;--accent:#2b5fd9;--track:#e4eaf0}
+@media (prefers-color-scheme:dark){:root{--bg:#121a23;--panel:#1b2631;--ink:#e6edf4;--mute:#91a1b3;--line:#2b3947;--in:#3ec9a0;--out:#ff7a8e;--accent:#6c9bff;--track:#2b3947}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:920px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+h1{font-size:1.5rem;margin:0}
+h2{font-size:1.05rem;margin:0 0 12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.sum div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.sum small{color:var(--mute);display:block}
+.sum b{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.in{color:var(--in)}.out{color:var(--out)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}.sum b{font-size:1.1rem}}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+form .full{grid-column:1/-1}
+label{font-size:.85rem;color:var(--mute);display:block}
+input,select,button{font:inherit;color:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+button{cursor:pointer;width:auto}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:flex;gap:8px}
+.seg label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;color:var(--ink)}
+.seg input{width:auto}
+.err{color:var(--out);min-height:1.4em;font-size:.9rem;margin:0}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:.92rem}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.bar{margin:10px 0}
+.bar .t{display:flex;justify-content:space-between;font-size:.9rem}
+.bar .tr{height:10px;background:var(--track);border-radius:5px;overflow:hidden}
+.bar .f{height:100%;background:var(--accent);border-radius:5px}
+.bar .f.over{background:var(--out)}
+.empty{color:var(--mute);padding:12px 0}
+.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.del{border:none;background:none;color:var(--out);padding:4px 8px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>學生記帳本</h1>
+  <div class="row">
+    <div><label for="month">月份</label><input type="month" id="month"></div>
+    <button id="export">匯出 CSV</button>
+  </div>
+</header>
+
+<section class="sum" aria-label="本月總覽">
+  <div><small>本月收入</small><b class="in" id="sIn">0</b></div>
+  <div><small>本月支出</small><b class="out" id="sOut">0</b></div>
+  <div><small>本月結餘</small><b id="sBal">0</b></div>
+</section>
+
+<div class="grid" style="margin-top:16px">
+  <section class="panel">
+    <h2>新增一筆</h2>
+    <form id="f" novalidate>
+      <div class="full seg">
+        <label><input type="radio" name="type" value="out" checked>支出</label>
+        <label><input type="radio" name="type" value="in">收入</label>
+      </div>
+      <div><label for="date">日期</label><input type="date" id="date" required></div>
+      <div><label for="amount">金額（元）</label><input type="number" id="amount" min="1" step="1" inputmode="numeric" required></div>
+      <div><label for="cat">分類</label><select id="cat"></select></div>
+      <div><label for="note">備註</label><input id="note" maxlength="30"></div>
+      <p class="err full" id="err" role="alert"></p>
+      <button class="primary full" type="submit">儲存這筆帳</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>各分類支出與預算</h2>
+    <div id="bars"></div>
+    <p class="empty" id="noBars" hidden>這個月還沒有支出。</p>
+    <details>
+      <summary>設定每月預算</summary>
+      <div id="budgets" style="margin-top:10px"></div>
+    </details>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>明細</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>日期</th><th>分類</th><th>備註</th><th class="n">金額</th><th><span class="sr" style="position:absolute;left:-9999px">刪除</span></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <p class="empty" id="noRows" hidden>這個月沒有紀錄，先在上面新增一筆。</p>
+</section>
+</main>
+
+<script>
+const OUT = ["餐飲","交通","學業","娛樂","生活","其他"];
+const IN = ["生活費","打工","獎學金","其他"];
+const $ = id => document.getElementById(id);
+let records = [], budgets = {};
+
+function load(){
+  try{ records = JSON.parse(localStorage.getItem("records")||"[]"); }catch(e){ records = []; }
+  try{ budgets = JSON.parse(localStorage.getItem("budgets")||"{}"); }catch(e){ budgets = {}; }
+}
+function save(){
+  try{
+    localStorage.setItem("records", JSON.stringify(records));
+    localStorage.setItem("budgets", JSON.stringify(budgets));
+  }catch(e){}
+}
+const money = n => Number(n).toLocaleString("zh-TW");
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const curType = () => document.querySelector('input[name="type"]:checked').value;
+
+function fillCats(){
+  $("cat").innerHTML = (curType()==="out"?OUT:IN).map(c=>`<option>${c}</option>`).join("");
+}
+
+function render(){
+  const m = $("month").value;
+  const list = records.filter(r=>r.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+  const sIn = list.filter(r=>r.type==="in").reduce((s,r)=>s+r.amount,0);
+  const sOut = list.filter(r=>r.type==="out").reduce((s,r)=>s+r.amount,0);
+  $("sIn").textContent = money(sIn);
+  $("sOut").textContent = money(sOut);
+  const bal = sIn - sOut;
+  $("sBal").textContent = (bal<0?"-":"") + money(Math.abs(bal));
+  $("sBal").className = bal<0?"out":"in";
+
+  $("noRows").hidden = list.length>0;
+  $("rows").innerHTML = list.map(r=>`<tr>
+    <td>${r.date.slice(5)}</td><td>${r.cat}</td><td>${esc(r.note)}</td>
+    <td class="n ${r.type}">${r.type==="in"?"+":"-"}${money(r.amount)}</td>
+    <td><button class="del" data-id="${r.id}" aria-label="刪除 ${r.date} ${r.cat}">刪除</button></td></tr>`).join("");
+
+  const by = {};
+  list.filter(r=>r.type==="out").forEach(r=>by[r.cat]=(by[r.cat]||0)+r.amount);
+  const cats = OUT.filter(c=>by[c]||budgets[c]);
+  $("noBars").hidden = cats.length>0;
+  $("bars").innerHTML = cats.map(c=>{
+    const v = by[c]||0, b = budgets[c]||0;
+    const pct = b ? Math.min(100, v/b*100) : (sOut? v/sOut*100 : 0);
+    const label = b ? `${money(v)} / ${money(b)}${v>b?"（超支）":""}` : money(v);
+    return `<div class="bar"><div class="t"><span>${c}</span><span>${label}</span></div>
+      <div class="tr"><div class="f ${b&&v>b?"over":""}" style="width:${pct}%"></div></div></div>`;
+  }).join("");
+}
+
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function renderBudgets(){
+  $("budgets").innerHTML = OUT.map(c=>`<div class="row" style="margin-bottom:6px">
+    <label style="width:3.5em">${c}</label>
+    <input type="number" min="0" step="100" data-cat="${c}" value="${budgets[c]||""}" placeholder="不設定" style="flex:1"></div>`).join("");
+}
+
+$("f").addEventListener("submit", e=>{
+  e.preventDefault();
+  const date = $("date").value, amount = Math.round(Number($("amount").value));
+  if(!date){ $("err").textContent="請選擇日期。"; return; }
+  if(!amount || amount<=0){ $("err").textContent="金額要大於 0。"; return; }
+  $("err").textContent="";
+  records.push({id:Date.now(), type:curType(), date, amount, cat:$("cat").value, note:$("note").value.trim()});
+  save();
+  $("amount").value=""; $("note").value="";
+  $("month").value = date.slice(0,7);
+  render();
+});
+document.querySelectorAll('input[name="type"]').forEach(r=>r.addEventListener("change", fillCats));
+$("month").addEventListener("change", render);
+$("rows").addEventListener("click", e=>{
+  const id = e.target.dataset.id;
+  if(!id) return;
+  records = records.filter(r=>String(r.id)!==id);
+  save(); render();
+});
+$("budgets").addEventListener("input", e=>{
+  const c = e.target.dataset.cat;
+  if(!c) return;
+  const v = Math.round(Number(e.target.value));
+  if(v>0) budgets[c]=v; else delete budgets[c];
+  save(); render();
+});
+$("export").addEventListener("click", ()=>{
+  const m = $("month").value;
+  const rows = records.filter(r=>r.date.startsWith(m)).sort((a,b)=>a.date.localeCompare(b.date));
+  const q = s => '"'+String(s).replace(/"/g,'""')+'"';
+  const csv = "\uFEFF日期,類型,分類,金額,備註\n" + rows.map(r=>[r.date,r.type==="in"?"收入":"支出",r.cat,r.amount,q(r.note)].join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  a.download = `記帳_${m}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+load();
+$("date").value = today();
+$("month").value = today().slice(0,7);
+fillCats(); renderBudgets(); render();
+</script>
+</body>
+</html>
